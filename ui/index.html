@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ETD — home sonotubometry</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root{
+    --bg:#F5F5EF; --surface:#E7E4DC; --ink:#312F28; --muted:#8F897F; --rule:#312F28;
+    --faint:#D0CCC3; --accent:#3D8FA0;
+    --sans:"Helvetica Neue", Inter, Arial, sans-serif;
+    --mono:ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 var(--sans)}
+  .wrap{max-width:1120px;margin:0 auto;padding:32px 40px 120px}
+  .cap{font:11px/1.4 var(--mono);letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+  header{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid var(--rule);padding-bottom:10px}
+  h1{font-weight:300;font-size:56px;line-height:1.02;letter-spacing:-.02em;margin:72px 0 16px;max-width:760px}
+  .lede{max-width:560px;color:var(--ink);margin:0 0 96px}
+  section{border-top:1px solid var(--rule);padding:18px 0 88px}
+  section > .cap{margin-bottom:28px}
+  .two{display:grid;grid-template-columns:1.5fr 1fr;gap:56px;align-items:start}
+  p{margin:0 0 12px;max-width:52ch}
+  button{font:12px var(--mono);letter-spacing:.03em;background:transparent;color:var(--ink);
+    border:1px solid var(--ink);border-radius:0;padding:8px 14px;cursor:pointer}
+  button:hover:not(:disabled){background:var(--ink);color:var(--bg)}
+  button.primary{background:var(--ink);color:var(--bg)}
+  button.primary:hover:not(:disabled){background:var(--accent);border-color:var(--accent)}
+  button:disabled{opacity:.3;cursor:default}
+  /* diagram */
+  svg text{font:10.5px var(--mono);fill:var(--ink);letter-spacing:.03em}
+  svg .m{fill:var(--muted)}
+  .tube{transition:all .35s ease}
+  .wave{opacity:0}
+  /* steps */
+  .step{display:grid;grid-template-columns:44px 1fr 260px;gap:20px;padding:18px 0;border-bottom:1px solid var(--faint);align-items:start}
+  .step:first-of-type{border-top:1px solid var(--faint)}
+  .step .n{font:12px var(--mono);color:var(--muted);padding-top:2px}
+  .step h3{margin:0 0 4px;font-size:15px;font-weight:500}
+  .step .how{color:var(--muted);font-size:13px;max-width:60ch}
+  .step .act{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+  .step .res{font:12px var(--mono);margin-top:8px;color:var(--ink)}
+  .step.done .n{color:var(--accent)}
+  /* live */
+  #live{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--rule);display:none}
+  #live.on{display:block}
+  .liveg{display:grid;grid-template-columns:1fr 1.2fr;gap:40px;padding:22px 40px;max-width:1120px;margin:0 auto;align-items:center}
+  #big{font-weight:300;font-size:84px;line-height:1;letter-spacing:-.03em;min-height:84px}
+  #big.go{color:var(--accent)}
+  #sub{font:12px var(--mono);color:var(--muted);margin-top:10px}
+  #bar{position:relative;height:6px;background:var(--surface);margin-top:18px}
+  #bar .fill{position:absolute;left:0;top:0;bottom:0;background:var(--ink)}
+  #bar .tick{position:absolute;top:-5px;width:1px;height:16px;background:var(--accent)}
+  canvas{width:100%;height:150px;display:block}
+  .legend{display:flex;gap:18px;margin-top:6px}
+  .legend i{display:inline-block;width:14px;height:2px;vertical-align:middle;margin-right:6px}
+  /* results */
+  .run{display:grid;grid-template-columns:150px 80px 110px 1fr 130px;gap:16px;align-items:center;padding:12px 0;border-bottom:1px solid var(--faint);cursor:pointer}
+  .run:hover{background:var(--surface)}
+  .run .score{font:12px var(--mono)}
+  .run svg{width:100%;height:36px}
+  .runimg{padding:16px 0 28px;border-bottom:1px solid var(--faint)}
+  .runimg img{width:100%;display:block;mix-blend-mode:multiply}
+  .empty{color:var(--muted);font:12px var(--mono);padding:14px 0;border-top:1px solid var(--faint)}
+  .note{border-left:1px solid var(--accent);padding-left:14px}
+  .err{color:#9a3b2b}
+  .lock{width:100%;text-align:right;margin-top:4px}
+  .lock a{color:var(--ink)}
+</style>
+</head>
+<body>
+
+<div id="live">
+  <div class="liveg">
+    <div>
+      <div class="cap" id="livelabel">—</div>
+      <div id="big">—</div>
+      <div id="sub"></div>
+      <div id="bar"><div class="fill"></div></div>
+      <button id="stop" style="margin-top:14px;display:none" onclick="fetch('/api/stop',{method:'POST'})">Stop</button>
+    </div>
+    <div>
+      <canvas id="cv" width="1200" height="300"></canvas>
+      <div class="legend cap">
+        <span><i style="background:var(--accent)"></i>probe tones</span>
+        <span><i style="background:var(--muted)"></i>neighbour bands</span>
+        <span><i style="background:var(--ink);height:1px"></i>swallow sound</span>
+        <span id="gap"></span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="wrap">
+  <header>
+    <span class="cap">ETD / home sonotubometry</span>
+    <span class="cap" id="cfg">—</span>
+  </header>
+
+  <h1>Does a swallow open the tube?</h1>
+  <p class="lede">A quiet steady tone plays into your nose. A mic listens at your ear. When the Eustachian tube opens during a swallow, a little more of that tone gets through to the ear, for a fraction of a second. We look for that brief rise, swallow by swallow, starting with the healthy left ear.</p>
+
+  <section>
+    <div class="cap">01 — What we measure</div>
+    <div class="two">
+      <svg id="diag" viewBox="0 0 650 330" role="img" aria-label="Schematic: earbud at nostril, sound path through nasopharynx and Eustachian tube to middle ear and ear canal mic">
+        <!-- nasal cavity / nasopharynx -->
+        <path d="M40 230 H210 Q250 230 262 200 L270 180" fill="none" stroke="#312F28" stroke-width="1"/>
+        <path d="M40 270 H230 Q290 270 300 220 L304 200" fill="none" stroke="#312F28" stroke-width="1"/>
+        <!-- earbud -->
+        <rect x="8" y="238" width="26" height="24" fill="none" stroke="#312F28"/>
+        <line x1="34" y1="250" x2="44" y2="250" stroke="#312F28"/>
+        <text x="8" y="292">EARBUD</text><text x="8" y="306" class="m">at nostril</text>
+        <text x="80" y="222" class="m">nasal passage</text>
+        <text x="218" y="296" class="m">nasopharynx</text>
+        <!-- eustachian tube: two walls that open -->
+        <line id="tA" class="tube" x1="270" y1="180" x2="410" y2="112" stroke="#312F28"/>
+        <line id="tB" class="tube" x1="304" y1="200" x2="420" y2="140" stroke="#312F28"/>
+        <text x="318" y="226" transform="rotate(-27 318 226)" id="tlabel">EUSTACHIAN TUBE · closed</text>
+        <!-- middle ear -->
+        <rect x="410" y="80" width="80" height="80" fill="none" stroke="#312F28"/>
+        <text x="414" y="74">MIDDLE EAR</text>
+        <!-- eardrum -->
+        <line x1="490" y1="86" x2="498" y2="154" stroke="#312F28" stroke-width="2"/>
+        <text x="460" y="182" class="m">eardrum</text>
+        <!-- ear canal -->
+        <line x1="494" y1="100" x2="600" y2="100" stroke="#312F28"/>
+        <line x1="497" y1="140" x2="600" y2="140" stroke="#312F28"/>
+        <text x="520" y="92" class="m">ear canal</text>
+        <!-- mic -->
+        <circle cx="600" cy="120" r="10" fill="#F5F5EF" stroke="#312F28"/>
+        <text x="560" y="168">LAPEL MIC</text><text x="560" y="182" class="m">foam at canal</text>
+        <!-- waves -->
+        <g id="w1" fill="none" stroke="#3D8FA0" stroke-width="1.2">
+          <path d="M50 244 q6 6 0 12"/><path d="M60 240 q9 10 0 20"/><path d="M70 236 q12 14 0 28"/>
+        </g>
+        <g id="w2" class="wave" fill="none" stroke="#3D8FA0" stroke-width="1.2">
+          <path d="M320 168 q8 -10 18 -6"/><path d="M350 152 q8 -10 18 -6"/><path d="M380 136 q8 -10 18 -6"/>
+          <path d="M520 112 q6 8 0 16"/><path d="M540 108 q9 12 0 24"/><path d="M560 104 q12 16 0 32"/>
+        </g>
+      </svg>
+      <div>
+        <p><b>Closed tube:</b> the tone reaches the mic only faintly, through bone and tissue. That gives a steady baseline.</p>
+        <p><b>Swallow:</b> a small muscle pulls the tube open for about 0.1–0.5 s. Sound has an air path to the middle ear, and the tone at the mic briefly rises.</p>
+        <p class="m" style="color:var(--muted)">The tones are at 5, 6 and 7 kHz (the mic hears nothing above about 7.6 kHz). The bands right next to them are the control: swallowing is noisy, so a real opening shows up as the tones rising <i>more</i> than their neighbours.</p>
+        <button id="sim" style="margin-top:14px">Simulate a swallow</button>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="cap">02 — Run</div>
+    <div id="steps"></div>
+  </section>
+
+  <section>
+    <div class="cap">03 — Results</div>
+    <div id="runs"></div>
+  </section>
+
+  <section>
+    <div class="cap">04 — Reading a result</div>
+    <div class="two">
+      <div>
+        <p><b>Real opening:</b> the tone line rises 0.1–0.5 s after the swallow sound, and the control run with the probe off stays flat.</p>
+        <p><b>Nothing:</b> usually too little tone reaching the mic. Rerun the placement check, raise the level, or seal the bud in the nostril.</p>
+        <p><b>Tones and neighbours rise together:</b> the mic moved when your jaw did. Tape it down, or seat the foam deeper.</p>
+      </div>
+      <p class="note">Per swallow, the tones-minus-neighbours level must rise above threshold (3× resting variation, at least 3 dB) for at least 0.1 s, within −0.3 to +1 s of the swallow sound. If it falls back by 1.5–3 s it is an <b>opening</b>; if it stays up it is a <b>step</b>, meaning the bud or mic shifted. A probe run counts as unreliable when the tones drop below audibility for more than 10% of it. Healthy ears open on most swallows, but not all.</p>
+    </div>
+  </section>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+let S = null, offset = 0, runsSeen = -1, openRun = null;
+
+const STEPS = [
+  {id:"identify", t:"Find the earbud output",
+   how:"Hold one in-ear right against the mic foam. It plays a quiet tone on each output for about 2 s, and the one the mic hears loudly is the bud.",
+   act:[{label:"Run", body:{}}]},
+  {id:"placement", t:"Placement check",
+   how:"Bud in the nostril, mic foam at the ear canal, same side. The probe plays while you adjust: it passes once every tone is at least 8 dB, and the average at least 15 dB, above its neighbours for 10 s in a row (gives up after 90 s). A pass unlocks the probe runs for 10 minutes; don\u2019t move the bud or mic after it.",
+   act:[{label:"Run", body:{}}]},
+  {id:"run", key:"L1", t:"Left ear · swallow run",
+   how:"Left nostril, left ear. Sip of water ready, mouth closed, breathe through the other nostril. 8 s rest, then 6 cued swallows, 10 s apart (68 s).",
+   act:[{label:"Start", primary:true, gated:true, body:{ear:"L", probe:true}}]},
+  {id:"run", key:"L0", t:"Left ear · control, probe off",
+   how:"The same 6 swallows with the tone silent. This shows what swallow noise and mic movement look like on their own.",
+   act:[{label:"Start", body:{ear:"L", probe:false}}]},
+  {id:"run", key:"R1", t:"Right ear · swallow run",
+   how:"Once the left ear shows a clear signal: the same setup on the right (ETD) side.",
+   act:[{label:"Start", gated:true, body:{ear:"R", probe:true}}, {label:"Control", body:{ear:"R", probe:false}}]},
+];
+
+function renderSteps(){
+  $("#steps").innerHTML = STEPS.map((s,i)=>`
+    <div class="step" id="st${i}">
+      <div class="n">${String(i+1).padStart(2,"0")}</div>
+      <div><h3>${s.t}</h3><div class="how">${s.how}</div><div class="res" id="res${i}"></div></div>
+      <div class="act">${s.act.map((a,j)=>`<button class="${a.primary?'primary':''}" data-i="${i}" data-j="${j}" ${a.gated?'data-gated="1"':''}>${a.label} →</button>`).join("")}
+        ${s.act.some(a=>a.gated)?`<div class="lock cap" data-i="${i}"></div>`:""}</div>
+    </div>`).join("");
+  document.querySelectorAll(".step button").forEach(b=>b.onclick=()=>{
+    const s=STEPS[b.dataset.i], a=s.act[b.dataset.j];
+    go(+b.dataset.i, s.id, a.body);
+  });
+  document.querySelectorAll(".lock").forEach(l=>l.onclick=e=>{
+    if(!e.target.matches("a")) return;
+    const i=+l.dataset.i, a=STEPS[i].act.find(a=>a.gated);
+    if(confirm("Run without a passed placement check? The result may reflect a shifting bud or mic, not the tube.")) go(i, "run", {...a.body, force:true});
+  });
+}
+async function go(i, id, body){
+  lastStep = i;
+  const r = await fetch(`/api/start/${id}`, {method:"POST", body:JSON.stringify(body)});
+  if(!r.ok){ const j=await r.json(); alert(j.error||"could not start"); }
+  poll();
+}
+let lastStep = null;
+
+async function poll(){
+  try{
+    const r = await fetch("/api/state"); S = await r.json();
+    offset = S.now - Date.now()/1000;
+  }catch(e){ $("#cfg").textContent = "server not reachable"; }
+}
+function serverNow(){ return Date.now()/1000 + offset; }
+
+function tick(){
+  if(!S){ requestAnimationFrame(tick); return; }
+  $("#cfg").textContent = `mic: ${S.config.mic} · bud: ${S.config.out}`;
+  document.querySelectorAll(".step button").forEach(b=>b.disabled=S.busy || (b.dataset.gated && !S.gate_ok));
+  document.querySelectorAll(".lock").forEach(l=>{
+    const html = S.gate_ok ? `placement ok · ${Math.max(0,Math.ceil((S.limits.valid_s-(serverNow()-S.gate.at))/60))} min left`
+      : `locked until placement passes · <a href="#" onclick="return false">run anyway</a>`;
+    if(l.innerHTML!==html) l.innerHTML=html;
+  });
+  $("#stop").style.display = S.busy && S.kind==="placement" ? "" : "none";
+  const live = $("#live");
+  live.classList.toggle("on", S.busy || S.phase==="done" || S.phase==="error");
+  $("#livelabel").textContent = S.label || "";
+  const big=$("#big"), sub=$("#sub"), fill=$("#bar .fill");
+  big.classList.remove("go");
+  document.querySelectorAll("#bar .tick").forEach(e=>e.remove());
+
+  if(S.busy){
+    const t = S.start ? serverNow()-S.start : 0, D = S.duration;
+    if(S.kind==="run" && S.start){
+      const cues=S.cues; let i=cues.findIndex(c=>t < c+1.5);
+      if(i<0){ big.textContent="Hold still"; sub.textContent="finishing the recording…"; }
+      else if(t>=cues[i]){ big.textContent="Swallow"; big.classList.add("go"); sub.textContent=`swallow ${i+1} of ${cues.length}`; }
+      else if(cues[i]-t<=3){ big.textContent=Math.ceil(cues[i]-t); sub.textContent=`swallow ${i+1} of ${cues.length} coming`; }
+      else { big.textContent="Rest"; sub.textContent=`next swallow in ${Math.ceil(cues[i]-t)} s · ${i} of ${cues.length} done`; }
+      cues.forEach(c=>{const d=document.createElement("div");d.className="tick";d.style.left=(100*c/D)+"%";$("#bar").appendChild(d);});
+    } else if(S.kind==="placement" && S.start){
+      const L=S.live[S.live.length-1], lim=S.limits;
+      big.textContent = gapNow()!=null ? `${gapNow().toFixed(0)} dB` : "…";
+      if(L){ const g=L[4], ok=g.reduce((a,b)=>a+b,0)/g.length>=lim.mean_db && Math.min(...g)>=lim.min_db;
+        if(ok) big.classList.add("go");
+        sub.innerHTML = lim.tones.map((f,k)=>`${f/1000} kHz <b style="color:${g[k]>=lim.min_db?'var(--accent)':'#9a3b2b'}">${g[k].toFixed(0)}</b>`).join(" · ")
+          + ` &nbsp;|&nbsp; steady ${S.stable_s.toFixed(1)} / ${lim.hold_s} s · need avg ≥ ${lim.mean_db}, each ≥ ${lim.min_db}`; }
+    } else {
+      big.textContent = "Listening…"; sub.textContent = S.kind==="identify" ? "tone on each output, ~2 s each" : "starting audio";
+    }
+    fill.style.width = (D && S.start ? Math.min(100,100*t/D) : 0)+"%";
+  } else if(S.phase==="done"){
+    fill.style.width="100%";
+    const d=S.result.data;
+    if(S.result.kind==="run"){ big.textContent=`${d.positives} / ${d.n}`;
+      sub.textContent=`openings (rise and return) · ${d.steps} steps` + (d.coupling!=null?` · coupling ${Math.round(100*d.coupling)}%`:"") + (d.reliable?"":" · UNRELIABLE: probe dropped out") + " · plot below"; }
+    else if(S.result.kind==="identify"){ const best=d.reduce((a,b)=>a.snr_db>b.snr_db?a:b); big.textContent=best.output; sub.textContent=d.map(x=>`${x.output}: ${x.snr_db} dB`).join(" · "); }
+    else { big.textContent = d.passed ? "Placement ok" : "Not steady"; if(d.passed) big.classList.add("go");
+      sub.textContent = d.passed ? `held ${d.stable_s} s · avg ${d.mean_gap_db} dB · probe runs unlocked for 10 min` : `longest steady stretch ${d.best_s} s of ${S.limits.hold_s} · adjust and try again`; }
+  } else if(S.phase==="error"){
+    big.textContent="Error"; sub.innerHTML=`<span class="err">${S.error}</span>`;
+  }
+  drawLive();
+  requestAnimationFrame(tick);
+}
+
+function gapNow(){
+  const L=S.live.slice(-6); if(!L.length) return null;
+  return L.reduce((a,r)=>a+r[4].reduce((x,y)=>x+y,0)/r[4].length,0)/L.length;
+}
+
+function drawLive(){
+  const cv=$("#cv"), g=cv.getContext("2d"), W=cv.width, H=cv.height;
+  g.clearRect(0,0,W,H);
+  const L=S.live; const gp=gapNow();
+  $("#gap").textContent = gp!=null ? `gap ${gp.toFixed(1)} dB` : "";
+  if(L.length<2) return;
+  const tEnd=serverNow(), span=15;
+  const ys=L.flatMap(r=>[r[1],r[2]]); let lo=Math.min(...ys)-3, hi=Math.max(...ys)+3;
+  const lows=L.map(r=>r[3]), llo=Math.min(...lows)-3, lhi=Math.max(...lows)+3;
+  const X=t=>W*(1-(tEnd-t)/span);
+  g.strokeStyle="#D0CCC3"; g.lineWidth=1;
+  for(let k=0;k<=span;k+=5){ g.beginPath(); g.moveTo(X(tEnd-k),0); g.lineTo(X(tEnd-k),H); g.stroke(); }
+  if(S.kind==="run" && S.start) S.cues.forEach(c=>{const x=X(S.start+c); g.strokeStyle="#3D8FA0"; g.setLineDash([4,4]); g.beginPath(); g.moveTo(x,0); g.lineTo(x,H); g.stroke(); g.setLineDash([]);});
+  const line=(idx,col,w,l,h)=>{ g.strokeStyle=col; g.lineWidth=w; g.beginPath();
+    L.forEach((r,i)=>{const x=X(r[0]), y=H-(H-8)*(r[idx]-l)/(h-l)-4; i?g.lineTo(x,y):g.moveTo(x,y);}); g.stroke(); };
+  line(3,"#312F28",1,llo,lhi); line(2,"#8F897F",2,lo,hi); line(1,"#3D8FA0",2.5,lo,hi);
+}
+
+async function loadRuns(){
+  const R = await (await fetch("/api/runs")).json();
+  if(R.length===runsSeen) return; runsSeen=R.length;
+  if(!R.length){ $("#runs").innerHTML=`<div class="empty">No runs yet. Results land here after step 03.</div>`; return; }
+  $("#runs").innerHTML = R.map(r=>{
+    const m=r.file.match(/(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)/);
+    const when = m?`${m[1]}-${m[2]}-${m[3]} ${m[4]}:${m[5]}`:r.file;
+    return `<div class="run" data-f="${r.file}">
+      <span class="cap" style="color:var(--ink)">${when}</span>
+      <span class="cap">${r.ear==="L"?"left":"right"}</span>
+      <span class="cap">${r.probe?"probe on":"control"}</span>
+      ${spark(r)}
+      <span class="score">${r.positives}/${r.n} open · ${r.steps??0} step${r.coupling!=null?` · ${Math.round(100*r.coupling)}% coupled`:""}${r.reliable===false?' <span class="err">unreliable</span>':""}</span>
+    </div>${openRun===r.file?`<div class="runimg"><img src="/data/${r.png}"></div>`:""}`;
+  }).join("");
+  document.querySelectorAll(".run").forEach(e=>e.onclick=()=>{openRun=openRun===e.dataset.f?null:e.dataset.f; runsSeen=-1; loadRuns();});
+}
+function spark(r){
+  const c=r.mean_curve; if(!c||!c.rel.length) return "<span></span>";
+  const lo=Math.min(-1,...c.rel), hi=Math.max(1,...c.rel), W=300, H=36;
+  const X=t=>W*(t-c.t[0])/(c.t[c.t.length-1]-c.t[0]), Y=v=>H-2-(H-4)*(v-lo)/(hi-lo);
+  const d=c.rel.map((v,i)=>`${i?"L":"M"}${X(c.t[i]).toFixed(1)} ${Y(v).toFixed(1)}`).join("");
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+    <line x1="${X(0)}" x2="${X(0)}" y1="0" y2="${H}" stroke="#D0CCC3"/>
+    <line x1="0" x2="${W}" y1="${Y(0)}" y2="${Y(0)}" stroke="#D0CCC3"/>
+    <path d="${d}" fill="none" stroke="${r.probe?"#3D8FA0":"#8F897F"}" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>`;
+}
+
+// diagram animation
+$("#sim").onclick=()=>{
+  const A=$("#tA"), B=$("#tB"), w=$("#w2"), lab=$("#tlabel");
+  A.setAttribute("y1",172); A.setAttribute("y2",104); B.setAttribute("y1",208); B.setAttribute("y2",148);
+  A.style.stroke=B.style.stroke="#3D8FA0"; lab.textContent="EUSTACHIAN TUBE · open"; w.style.opacity=1; w.style.transition="opacity .2s";
+  setTimeout(()=>{A.setAttribute("y1",180);A.setAttribute("y2",112);B.setAttribute("y1",200);B.setAttribute("y2",140);
+    A.style.stroke=B.style.stroke="#312F28"; lab.textContent="EUSTACHIAN TUBE · closed"; w.style.opacity=0;},700);
+};
+
+// mark step results
+function stepResults(){
+  if(S && S.phase==="done" && lastStep!=null){
+    const d=S.result.data, el=$("#res"+lastStep);
+    if(S.result.kind==="identify") el.textContent=d.map(x=>`${x.output}: ${x.snr_db} dB`).join("  ·  ");
+    else if(S.result.kind==="placement") el.textContent= d.passed?`passed · avg ${d.mean_gap_db} dB above neighbours`:`not steady (best ${d.best_s} s)`;
+    else el.textContent=`${d.positives}/${d.n} openings · ${d.steps} steps` + (d.coupling!=null?` · coupling ${Math.round(100*d.coupling)}%`:"");
+    $("#st"+lastStep).classList.add("done");
+  }
+}
+
+renderSteps(); poll().then(()=>requestAnimationFrame(tick)); loadRuns();
+setInterval(()=>{ poll(); }, 150);
+setInterval(()=>{ loadRuns(); stepResults(); }, 1500);
+</script>
+</body>
+</html>

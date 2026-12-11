@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+# recordings of the body/room: personal health data, keep local
+data/
